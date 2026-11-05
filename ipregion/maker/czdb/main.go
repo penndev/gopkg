@@ -1,4 +1,4 @@
-// Command czdb 从纯真 CZDB 生成 ipregion.db，供本地或 GitHub Actions 调用。
+// Command czdb 从纯真 CZDB 生成 ipregion.czdb.db，供本地或 GitHub Actions 调用。
 //
 //	go run ./ipregion/maker/czdb
 //
@@ -8,8 +8,8 @@
 //
 //	CZDB_KEY   必填，解密密钥
 //	CZDB_FILE  可选，zip 下载地址（工作目录已有 czdb 时可省略）
-//	WORK_DIR   工作目录，默认 ./build
-//	OUT_DB     输出路径，默认 $WORK_DIR/ipregion.db
+//	WORK_DIR   工作目录，默认 ./build/czdb
+//	OUT_DB     输出路径，默认 $WORK_DIR/ipregion.czdb.db
 //	VERSION    库版本，默认 1.0.0
 //	REMARK     Header 备注
 //	FORCE_GEO  设为 1/true 时强制重导 geolist
@@ -43,7 +43,7 @@ func truthy(v string) bool {
 
 func main() {
 	opt := Options{
-		WorkDir:  envOr("WORK_DIR", "build"),
+		WorkDir:  envOr("WORK_DIR", filepath.Join("build", "czdb")),
 		Key:      os.Getenv("CZDB_KEY"),
 		ZipURL:   os.Getenv("CZDB_FILE"),
 		Version:  envOr("VERSION", db.DefaultVersion),
@@ -62,7 +62,7 @@ func main() {
 	// cleanupIntermediates(opt.WorkDir)
 }
 
-// cleanupIntermediates 删除制库中间产物（最终 ipregion.db / 原始 czdb 保留）。
+// cleanupIntermediates 删除制库中间产物（最终数据库 / 原始 CZDB 保留）。
 func cleanupIntermediates(workDir string) {
 	temps := []string{
 		maker.GeoListV4,
@@ -71,6 +71,8 @@ func cleanupIntermediates(workDir string) {
 		maker.FileISP,
 		maker.FileV4,
 		maker.FileV6,
+		maker.GeoListV4 + ".raw",
+		maker.GeoListV6 + ".raw",
 		"czdb.zip",
 	}
 	for _, name := range temps {

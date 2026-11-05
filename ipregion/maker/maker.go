@@ -15,8 +15,8 @@ const (
 	FileISP   = "ipregion.isp"
 	FileV4    = "ipregion.v4"
 	FileV6    = "ipregion.v6"
-	GeoListV4 = "geolist_v4.txt"
-	GeoListV6 = "geolist_v6.txt"
+	GeoListV4 = "geolist_v4.csv"
+	GeoListV6 = "geolist_v6.csv"
 )
 
 func WriteJSON(path string, v any, indent bool) error {

@@ -23,22 +23,24 @@ var searcher *ipregion.Searcher
 
 const (
 	releaseTagURL = "https://github.com/penndev/gopkg/releases/tag/ipregion-db"
-	releaseDLURL  = "https://github.com/penndev/gopkg/releases/download/ipregion-db/ipregion.db"
-	makerDocURL   = "https://github.com/penndev/gopkg/blob/main/ipregion/README.MAKER.MD"
+	releaseDLURL  = releaseTagURL
+	makerDocURL   = "https://github.com/penndev/gopkg/blob/main/ipregion/README.MD#%E6%95%B0%E6%8D%AE%E5%BA%93%E6%9E%84%E5%BB%BA%E4%B8%8E%E6%95%B0%E6%8D%AE%E6%9D%A5%E6%BA%90"
 )
 
 // missingDBHint 未找到 / 无法打开 ipregion.db 时的说明。
 var missingDBHint = map[string]any{
 	"error": "未加载 ipregion.db",
 	"how": []string{
-		"将 ipregion.db 放到当前工作目录，或 example/ipregion/ipregion.db",
+		"将 ipregion.czdb.db 或 ipregion.geolite.db 放到当前工作目录或 example/ipregion/",
 		"启动时用 -db /path/to/ipregion.db 指定路径",
-		"从 GitHub Releases（标签 ipregion-db）下载现成库",
+		"从 GitHub Releases（标签 ipregion-db）下载任一数据源的现成库",
 		"或按制库文档用 maker/czdb 自行生成",
 	},
 	"paths": []string{
-		"ipregion.db",
-		"example/ipregion/ipregion.db",
+		"ipregion.czdb.db",
+		"ipregion.geolite.db",
+		"example/ipregion/ipregion.czdb.db",
+		"example/ipregion/ipregion.geolite.db",
 		"-db <path>",
 	},
 	"release":  releaseTagURL,
@@ -79,12 +81,17 @@ func resolveDBPath() string {
 	if *dbPath != "" {
 		return *dbPath
 	}
-	for _, p := range []string{"ipregion.db", "example/ipregion/ipregion.db"} {
+	for _, p := range []string{
+		"ipregion.czdb.db",
+		"ipregion.geolite.db",
+		"example/ipregion/ipregion.czdb.db",
+		"example/ipregion/ipregion.geolite.db",
+	} {
 		if _, err := os.Stat(p); err == nil {
 			return p
 		}
 	}
-	return "example/ipregion/ipregion.db"
+	return "example/ipregion/ipregion.geolite.db"
 }
 
 func handleStatus(w http.ResponseWriter, _ *http.Request) {

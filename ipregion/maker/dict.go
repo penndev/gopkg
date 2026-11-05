@@ -45,6 +45,57 @@ func (d *dict) learn(s string) {
 	}
 }
 
+func (d *dict) learnColumns(region, isp string) {
+	names, _ := parseGeoColumns(region, isp)
+	parent := uint32(0)
+	for _, name := range names {
+		parent = d.addArea(parent, name)
+	}
+}
+
+func (d *dict) resolveColumns(region, isp string) (areaID, ispID uint32) {
+	names, isp := parseGeoColumns(region, isp)
+	parent := uint32(0)
+	for _, name := range names {
+		parent = d.addArea(parent, name)
+		areaID = parent
+	}
+	if isp != "" {
+		ispID = d.addISP(isp)
+	}
+	return areaID, ispID
+}
+
+func parseGeoColumns(region, isp string) ([]string, string) {
+	var names []string
+	for _, name := range strings.Split(region, ">") {
+		if name = strings.TrimSpace(name); name != "" {
+			names = append(names, name)
+		}
+	}
+	names, isp = normalizeTopArea(names, strings.TrimSpace(isp))
+	return names, isp
+}
+
+// resolveLegacyPath 用完整 legacy 字典拆分 CZDB 中未显式分隔的粘连地域名。
+func (d *dict) resolveLegacyPath(s string) ([]string, string) {
+	names, isp := d.parseGeo(s)
+	parent := uint32(0)
+	for _, name := range names {
+		parent = d.addSplit(parent, name)
+	}
+	var path []string
+	for parent != 0 {
+		a := d.areas[parent-1]
+		path = append(path, a.Name)
+		parent = a.ParentID
+	}
+	for left, right := 0, len(path)-1; left < right; left, right = left+1, right-1 {
+		path[left], path[right] = path[right], path[left]
+	}
+	return path, isp
+}
+
 // resolve 解析 geolist 地域串 → (areaID, ispID)。
 //
 //	中国-广东-深圳 电信

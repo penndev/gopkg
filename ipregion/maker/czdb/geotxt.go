@@ -41,17 +41,27 @@ func exportGeoTxt(workDir, key string, force bool) error {
 
 	for _, j := range jobs {
 		outPath := filepath.Join(workDir, j.out)
-		f, err := os.Create(outPath)
+		rawPath := outPath + ".raw"
+		f, err := os.Create(rawPath)
 		if err != nil {
 			return err
 		}
 		err = j.gen(filepath.Join(workDir, j.czdb), key, f)
 		closeErr := f.Close()
 		if err != nil {
+			_ = os.Remove(rawPath)
 			return fmt.Errorf("%s: %w", j.out, err)
 		}
 		if closeErr != nil {
+			_ = os.Remove(rawPath)
 			return closeErr
+		}
+		if err := maker.ConvertLegacyGeoList(rawPath, outPath); err != nil {
+			_ = os.Remove(rawPath)
+			return fmt.Errorf("%s: %w", j.out, err)
+		}
+		if err := os.Remove(rawPath); err != nil && !os.IsNotExist(err) {
+			return err
 		}
 		log.Printf("已导出: %s", outPath)
 	}

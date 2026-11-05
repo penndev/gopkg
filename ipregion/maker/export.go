@@ -1,8 +1,9 @@
 package maker
 
 import (
-	"bufio"
+	"encoding/csv"
 	"fmt"
+	"io"
 	"log"
 	"net/netip"
 	"os"
@@ -12,7 +13,7 @@ import (
 	"github.com/penndev/gopkg/ipregion/db"
 )
 
-// ExportFromGeoLists 读取 geolist_v4/v6.txt，写出 Area/ISP 与 v4/v6 段表中间文件。
+// ExportFromGeoLists 读取四列 CSV geolist，写出 Area/ISP 与 v4/v6 段表中间文件。
 func ExportFromGeoLists(workDir string) error {
 	for _, name := range []string{GeoListV4, GeoListV6} {
 		if !FileReady(filepath.Join(workDir, name)) {
@@ -22,15 +23,13 @@ func ExportFromGeoLists(workDir string) error {
 
 	d := newDict()
 	for _, name := range []string{GeoListV4, GeoListV6} {
-		if err := forEachGeo(filepath.Join(workDir, name), func(_, geo string) error {
-			d.learn(geo)
+		if err := forEachGeo(filepath.Join(workDir, name), func(_, _, region, isp string) error {
+			d.learnColumns(region, isp)
 			return nil
 		}); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 	}
-	d.dropConcatChildren()
-
 	v4, err := ingestGeoList(filepath.Join(workDir, GeoListV4), d, db.NewSegmentV4)
 	if err != nil {
 		return fmt.Errorf("%s: %w", GeoListV4, err)
@@ -72,12 +71,12 @@ func ingestGeoList[T any](
 	newSeg func(ip netip.Addr, areaID, ispID uint32) (T, error),
 ) ([]T, error) {
 	var segs []T
-	err := forEachGeo(path, func(start, geo string) error {
+	err := forEachGeo(path, func(start, _, region, isp string) error {
 		ip, err := netip.ParseAddr(start)
 		if err != nil {
 			return fmt.Errorf("start IP: %w", err)
 		}
-		areaID, ispID := d.resolve(geo)
+		areaID, ispID := d.resolveColumns(region, isp)
 		seg, err := newSeg(ip, areaID, ispID)
 		if err != nil {
 			return err
@@ -88,29 +87,40 @@ func ingestGeoList[T any](
 	return segs, err
 }
 
-func forEachGeo(path string, fn func(start, geo string) error) error {
+func forEachGeo(path string, fn func(start, end, region, isp string) error) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
 
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	r := csv.NewReader(f)
+	r.FieldsPerRecord = 4
+	r.ReuseRecord = true
 	lineNo := 0
-	for sc.Scan() {
+	for {
+		ps, err := r.Read()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("第 %d 行 CSV 格式错误: %w", lineNo+1, err)
+		}
 		lineNo++
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
+		start, end := strings.TrimSpace(ps[0]), strings.TrimSpace(ps[1])
+		startIP, err := netip.ParseAddr(start)
+		if err != nil {
+			return fmt.Errorf("第 %d 行起始 IP 无效: %w", lineNo, err)
 		}
-		ps := strings.SplitN(line, "|", 3)
-		if len(ps) != 3 {
-			return fmt.Errorf("第 %d 行格式错误: %s", lineNo, line)
+		endIP, err := netip.ParseAddr(end)
+		if err != nil {
+			return fmt.Errorf("第 %d 行结束 IP 无效: %w", lineNo, err)
 		}
-		if err := fn(ps[0], ps[2]); err != nil {
+		if startIP.Is4() != endIP.Is4() || startIP.Compare(endIP) > 0 {
+			return fmt.Errorf("第 %d 行 IP 范围无效: %s - %s", lineNo, start, end)
+		}
+		if err := fn(start, end, ps[2], ps[3]); err != nil {
 			return fmt.Errorf("第 %d 行: %w", lineNo, err)
 		}
 	}
-	return sc.Err()
 }

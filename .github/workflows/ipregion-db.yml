@@ -1,10 +1,18 @@
-name: Build ipregion.db
+name: Build ipregion databases
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/ipregion-db.yml
+      - go.mod
+      - go.sum
+      - ipregion/**
   workflow_dispatch:
     inputs:
       force_geo:
-        description: "强制重导 geolist（FORCE_GEO）"
+        description: "强制重导 CZDB geolist（FORCE_GEO）"
         type: boolean
         default: true
       version:
@@ -12,7 +20,7 @@ on:
         type: string
         default: "1.0.0"
       remark:
-        description: "Header REMARK（可选）"
+        description: "Header REMARK（可选；GeoLite2 需保留归属声明）"
         type: string
         default: ""
 
@@ -30,35 +38,47 @@ jobs:
         with:
           go-version: "1.24.x"
 
-      - name: Build ipregion.db
+      - name: Build ipregion.czdb.db from CZDB
         env:
           CZDB_KEY: ${{ secrets.CZDB_KEY }}
           CZDB_FILE: ${{ secrets.CZDB_FILE }}
-          WORK_DIR: build
-          OUT_DB: ipregion.db
-          FORCE_GEO: ${{ inputs.force_geo }}
-          VERSION: ${{ inputs.version }}
+          WORK_DIR: build/czdb
+          OUT_DB: ipregion.czdb.db
+          FORCE_GEO: ${{ github.event_name == 'push' || inputs.force_geo }}
+          VERSION: ${{ inputs.version || '1.0.0' }}
           REMARK: ${{ inputs.remark }}
         run: go run ./ipregion/maker/czdb
+
+      - name: Download and build ipregion.geolite.db from GeoLite2
+        env:
+          MAXMIND_ID: ${{ secrets.MAXMIND_ID }}
+          MAXMIND_KEY: ${{ secrets.MAXMIND_KEY }}
+          WORK_DIR: build/geolite2
+          OUT_DB: ipregion.geolite.db
+          VERSION: ${{ inputs.version || '1.0.0' }}
+          REMARK: ${{ inputs.remark }}
+        run: go run ./ipregion/maker/geolite2
 
       # Artifact 最长约 90 天，不能永久；仅作本次运行临时下载
       - uses: actions/upload-artifact@v7
         with:
-          name: ipregion-db
-          path: ipregion.db
+          name: ipregion-databases
+          path: |
+            ipregion.czdb.db
+            ipregion.geolite.db
           if-no-files-found: error
           retention-days: 7
 
-      # 固定 Release：每次覆盖同名资源，长期保留「最后一版」
-      - name: Publish latest release asset
+      # 固定 Release：每次覆盖同名资源，长期保留最后一版
+      - name: Publish latest release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG=ipregion-db
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
-              --title "ipregion.db" \
-              --notes "手动工作流生成的最新 ipregion.db（每次构建会覆盖此资源）。" \
+              --title "ipregion databases" \
+              --notes "手动工作流或 main 分支提交生成的最新 ipregion 数据库。" \
               --latest=false
           fi
-          gh release upload "$TAG" ipregion.db --clobber
+          gh release upload "$TAG" ipregion.czdb.db ipregion.geolite.db --clobber

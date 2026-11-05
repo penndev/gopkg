@@ -17,7 +17,7 @@ const (
 
 // Options 制库参数（适合 CLI / GitHub Actions 环境变量注入）。
 type Options struct {
-	// WorkDir 工作目录：存放 czdb、中间产物与最终 ipregion.db。
+	// WorkDir 工作目录：存放 CZDB、中间产物与最终 ipregion.czdb.db。
 	WorkDir string
 	// Key czdb 解密密钥（对应环境变量 CZDB_KEY）。
 	Key string
@@ -29,11 +29,11 @@ type Options struct {
 	Remark string
 	// ForceGeo 为 true 时即使已有 geolist 也重新导出。
 	ForceGeo bool
-	// OutDB 最终库路径；空则为 WorkDir/ipregion.db。
+	// OutDB 最终库路径；空则为 WorkDir/ipregion.czdb.db。
 	OutDB string
 }
 
-// Build 流水线：准备 czdb → 校验 → geolist → 中间产物 → ipregion.db。
+// Build 流水线：准备 CZDB → 校验 → geolist → 中间产物 → ipregion.czdb.db。
 func Build(opt Options) error {
 	if opt.WorkDir == "" {
 		return fmt.Errorf("WorkDir 不能为空")
@@ -51,7 +51,7 @@ func Build(opt Options) error {
 	}
 	outDB := opt.OutDB
 	if outDB == "" {
-		outDB = filepath.Join(opt.WorkDir, db.FileDB)
+		outDB = filepath.Join(opt.WorkDir, "ipregion.czdb.db")
 	}
 
 	if err := ensureCZDB(opt.WorkDir, opt.ZipURL); err != nil {

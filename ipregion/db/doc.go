@@ -4,5 +4,5 @@
 // NewIndex 面向 io.ReaderAt（由调用方传入内存或文件）。
 // 文件读写由 ipregion.Open、maker.WriteDBFile 等调用方完成。
 //
-// 格式说明见 ../README.DB.MD。
+// 格式说明见 ../README.MD 的“格式说明与查询原理”部分。
 package db
