@@ -2,7 +2,6 @@ package ttlmap
 
 import (
 	"container/heap"
-	"context"
 	"time"
 )
 
@@ -22,47 +21,37 @@ func (h *heapList) Pop() any {
 	old := *h
 	n := len(old)
 	x := old[n-1]
+	old[n-1] = ttlEntry{}
 	*h = old[0 : n-1]
 	return x
 }
 
-// GC 协程，精确调度过期
-func (m *Map) gcLoop() {
-	for {
-		// 非空休眠
-		m.heapCond.L.Lock()
-		for m.heap.Len() == 0 {
-			m.heapCond.Wait()
-		}
-
-		// 找到最近过期时间
-		entry := m.heap[0]
-		now := time.Now()
-		if entry.expireAt.After(now) {
-			// 还没到期，等待一会儿
-			timeout := false
-			ctx, cancel := context.WithCancel(context.Background())
-			go func() {
-				timer := time.NewTimer(entry.expireAt.Sub(now))
-				defer timer.Stop()
-				select {
-				case <-timer.C:
-					m.heapCond.Signal()
-					timeout = true
-				case <-ctx.Done():
-					return
-				}
-			}()
-			m.heapCond.Wait()
-			cancel() // 放置go runtime泄露
-			if !timeout {
-				m.heapCond.L.Unlock() //新插入ttl数据
-				continue
-			}
-		}
-		// 过期了，从堆中移除
-		heap.Pop(&m.heap)
-		m.Delete(entry.key)
-		m.heapCond.L.Unlock()
+// 调用方持有 mu。只为当前堆顶计时，插入更早的期限时重新调度。
+func (m *Map) scheduleLocked() {
+	delay := time.Until(m.heap[0].expireAt)
+	if m.timer == nil {
+		m.timer = time.AfterFunc(delay, m.expire)
+	} else {
+		m.timer.Reset(delay)
 	}
+}
+
+func (m *Map) expire() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// 计时器触发后，堆顶可能已经变化。每次都重新检查当前期限。
+	for m.heap.Len() > 0 {
+		entry := m.heap[0]
+		if time.Now().Before(entry.expireAt) {
+			m.scheduleLocked()
+			return
+		}
+		heap.Pop(&m.heap)
+		// 旧的过期记录不能删除后一次 Set 写入的新值。
+		v, _ := m.Load(entry.key)
+		if it, ok := v.(item); ok && it.expireAt.Equal(entry.expireAt) {
+			m.Delete(entry.key)
+		}
+	}
+	m.timer = nil
 }
